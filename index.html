@@ -186,6 +186,48 @@ table.peaks tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%,
 .badge { display: inline-block; font: 700 10px/1 var(--font-display); letter-spacing: .06em; padding: 3px 6px; border-radius: 4px; background: var(--new); color: #fff; vertical-align: 2px; margin-left: 6px; }
 .count { color: var(--muted); font-size: 13px; }
 
+nav.views { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+nav.views button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; margin-bottom: -1px; cursor: pointer; font: 700 15px/1.2 var(--font-display); color: var(--muted); }
+nav.views button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.view { display: grid; gap: 20px; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin-bottom: 12px; }
+.yw { display: grid; gap: 14px; }
+.yw-artist { display: grid; gap: 6px; min-width: 0; }
+.yw, .yw-artist > *, .hits, .now, #nowBody { min-width: 0; }
+.hit .more { color: var(--muted); font-size: 12px; white-space: nowrap; flex: none; }
+.yw-artist .who { font-weight: 600; }
+.yw-artist .who button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.hits { display: flex; flex-wrap: wrap; gap: 6px; }
+.hit { min-width: 0; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px 4px 4px; background: var(--bg); font-size: 13px; cursor: pointer; text-align: left; max-width: 100%; }
+.hit:hover { border-color: var(--accent); }
+.hit .pk { flex: none; }
+.hit .hc { font-weight: 600; white-space: nowrap; }
+.hit .ht { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mv { font: 600 11px/1 var(--font-mono); white-space: nowrap; }
+.mv.up { color: var(--new); } .mv.down { color: var(--warn); } .mv.same { color: var(--muted); }
+.mv.new, .mv.re { color: var(--accent); font-family: var(--font-display); letter-spacing: .05em; }
+.muted { color: var(--muted); }
+.chart-picker { display: grid; gap: 8px; margin-bottom: 16px; }
+.chart-picker .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chart-picker .grp > span { font: 700 11px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 84px; flex: none; }
+.chart-picker .chip { font-size: 13px; padding: 5px 11px; }
+.chart-picker .chip .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--new); margin-left: 6px; vertical-align: 1px; }
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px 20px; margin-bottom: 12px; }
+.chart-head h2 { font: 800 clamp(22px, 3vw, 30px)/1.1 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+.controls.tight { margin: 0; }
+table.week td, table.week th { text-align: center; }
+table.week td.rk { font: 600 16px/1 var(--font-mono); font-variant-numeric: tabular-nums; width: 3em; }
+table.week td.t { position: static; min-width: 220px; }
+table.week td.t .title { display: block; }
+table.week td.t .artist { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+table.week td.t .artist:hover { color: var(--accent); text-decoration: underline; }
+table.week td.num { font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
+table.week tr.mine td { background: color-mix(in srgb, var(--p1) 14%, var(--surface)); }
+table.week tr.mine td.t .title::after { content: "Tracked"; font: 700 9px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase; background: var(--p1); color: var(--p1-ink); padding: 2px 5px; border-radius: 4px; margin-left: 8px; vertical-align: 2px; }
+.now { margin-top: 16px; display: grid; gap: 8px; }
+.stale { color: var(--warn); }
+@media (max-width: 560px) { .chart-picker .grp > span { width: 100%; } table.week th.hide-sm, table.week td.hide-sm { display: none; } }
 footer.note { color: var(--muted); font-size: 13px; max-width: 80ch; }
 footer.note p { margin: 0 0 6px; }
 </style>
@@ -195,7 +237,7 @@ footer.note p { margin: 0 0 6px; }
   <header class="top">
     <div class="brand">
       <h1>Peak <span>Positions</span></h1>
-      <p>Look up an artist and see where every single and album peaked on Billboard's charts, the UK Official Charts, ARIA, Oricon / Billboard Japan, Korea's Circle (formerly Gaon) charts and more.</p>
+      <p>This week's Billboard, UK, ARIA, Oricon and Billboard Japan charts, with your artists picked out, plus every single and album's all-time peaks.</p>
     </div>
     <form class="search" id="searchForm" autocomplete="off">
       <input id="q" type="search" placeholder="Artist name, e.g. Kylie Minogue" aria-label="Artist name" list="suggest">
@@ -203,6 +245,11 @@ footer.note p { margin: 0 0 6px; }
       <button class="btn primary" type="submit">Look up</button>
     </form>
   </header>
+
+  <nav class="views" role="tablist" aria-label="Views">
+    <button type="button" role="tab" data-view="week" id="tabWeek">This week</button>
+    <button type="button" role="tab" data-view="artist" id="tabArtist">Artist history</button>
+  </nav>
 
   <div class="layout">
     <aside class="watch" aria-label="Tracked artists">
@@ -213,6 +260,35 @@ footer.note p { margin: 0 0 6px; }
     </aside>
 
     <main>
+     <div id="weekView" class="view">
+      <section class="panel" id="yourWeek" aria-labelledby="yourWeekH">
+        <div class="panel-head">
+          <h2 class="section-h" id="yourWeekH">Your artists this week</h2>
+          <span class="count" id="dataUpdated"></span>
+        </div>
+        <div id="yourWeekBody"></div>
+      </section>
+      <section class="panel" id="chartPanel">
+        <div class="chart-picker" id="chartPicker"></div>
+        <div class="chart-head">
+          <div>
+            <h2 id="chartName"></h2>
+            <div class="sources" id="chartMeta"></div>
+          </div>
+          <div class="controls tight">
+            <label>Filter <input type="search" id="wkFilter" placeholder="Title or artist"></label>
+            <label><input type="checkbox" id="wkMine"> Only my artists</label>
+          </div>
+        </div>
+        <div class="grid-wrap">
+          <table class="peaks week" id="weekGrid">
+            <thead><tr><th scope="col" class="rk">#</th><th scope="col" class="mv"><span class="sr-only">Movement</span></th><th scope="col" class="t">Title / Artist</th><th scope="col">LW</th><th scope="col">Peak</th><th scope="col">Wks</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+     </div>
+     <div id="artistView" class="view" hidden>
       <section class="panel empty" id="emptyState">
         <h2>Who are you following?</h2>
         <p>Peaks come from the chart tables on each artist's English Wikipedia discography pages, which editors keep current with the official chart sources. Try one of these:</p>
@@ -240,6 +316,11 @@ footer.note p { margin: 0 0 6px; }
           <button class="btn small" id="seenBtn">Mark as seen</button>
         </div>
 
+        <div class="now" id="nowPanel" hidden>
+          <h3 class="section-h">On the charts this week</h3>
+          <div id="nowBody"></div>
+        </div>
+
         <div class="tabs" id="tabs" role="tablist"></div>
         <div class="tiles" id="tiles"></div>
 
@@ -262,9 +343,10 @@ footer.note p { margin: 0 0 6px; }
           <table class="peaks" id="grid"><thead></thead><tbody></tbody></table>
         </div>
       </section>
+     </div>
 
       <footer class="note">
-        <p>Positions are all-time peaks as listed on Wikipedia. Columns are the charts each page tracks, so a chart missing for one artist may simply not be listed for them. Wikipedia usually updates within days of a chart week; check the official chart sites for this week's numbers.</p>
+        <p>This week's charts are collected from Billboard, the Official Charts Company, ARIA, Oricon and Billboard Japan twice a day. All-time peaks come from the chart tables on each artist's Wikipedia discography pages.</p>
         <p>Content from Wikipedia is available under CC BY-SA 4.0. Source pages are linked above each result.</p>
       </footer>
     </main>
@@ -729,6 +811,7 @@ function render() {
 
   if (!chartColumns(state.cat, state.set).length) state.set = state.set === "major" ? "all" : "major";
   renderSets();
+  renderNow();
   renderTiles();
   renderGrid();
 }
@@ -821,15 +904,16 @@ function renderWatch() {
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.className = "name" + (a.name === state.artist ? " active" : "");
-    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = a.name;
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = baseName(a.name);
     const meta = document.createElement("span"); meta.className = "meta";
     if (a.pending) { const s = document.createElement("span"); s.className = "chg"; s.textContent = a.pending; meta.append(s, " · "); }
+    if (CH) { const n = new Set(appearances(a.name).map(x => x.c.id)).size; meta.append(n ? `on ${n} chart${n > 1 ? "s" : ""} now · ` : "not charting now · "); }
     meta.append("checked " + relTime(a.checkedAt || a.seenAt));
     b.append(nm, meta);
-    b.addEventListener("click", () => loadArtist(a.name, a.name).catch(e => showStatus(e.message, false, true)));
+    b.addEventListener("click", () => { setView("artist"); loadArtist(a.name, a.name).catch(e => showStatus(e.message, false, true)); });
     const x = document.createElement("button");
     x.className = "x"; x.type = "button"; x.title = `Stop tracking ${a.name}`; x.setAttribute("aria-label", `Stop tracking ${a.name}`); x.textContent = "×";
-    x.addEventListener("click", () => { saveWatch(watch().filter(z => z.name !== a.name)); renderWatch(); if (state.artist === a.name) render(); });
+    x.addEventListener("click", () => { saveWatch(watch().filter(z => z.name !== a.name)); renderWatch(); renderWeek(); if (state.artist === a.name) render(); });
     li.append(b, x);
     $("watchList").append(li);
   }
@@ -848,7 +932,7 @@ $("trackBtn").addEventListener("click", () => {
   if (i >= 0) w.splice(i, 1);
   else w.push({ name: state.artist, pages: state.pages, snapshot: snapshotOf(state.data), seenAt: Date.now(), checkedAt: Date.now() });
   if (!saveWatch(w)) { pruneCache(); saveWatch(w); }
-  renderWatch(); render();
+  renderWatch(); render(); renderWeek();
 });
 $("seenBtn").addEventListener("click", () => {
   const w = watch(); const a = w.find(x => x.name === state.artist);
@@ -879,8 +963,216 @@ $("checkAll").addEventListener("click", async () => {
   if (state.artist && findWatch(state.artist)) loadArtist(state.artist, state.typed).catch(() => {});
 });
 
+// ---------- This week's charts ----------
+const CHART_URL = {
+  "billboard-hot-100": "https://www.billboard.com/charts/hot-100/",
+  "billboard-200": "https://www.billboard.com/charts/billboard-200/",
+  "billboard-global-200": "https://www.billboard.com/charts/billboard-global-200/",
+  "billboard-global-excl-us": "https://www.billboard.com/charts/billboard-global-excl-us/",
+  "billboard-canadian-hot-100": "https://www.billboard.com/charts/canadian-hot-100/",
+  "uk-singles": "https://www.officialcharts.com/charts/singles-chart/",
+  "uk-albums": "https://www.officialcharts.com/charts/albums-chart/",
+  "aria-singles": "https://www.aria.com.au/charts/singles-chart",
+  "aria-albums": "https://www.aria.com.au/charts/albums-chart",
+  "billboard-japan-hot-100": "https://www.billboard-japan.com/charts/detail?a=hot100",
+  "oricon-singles": "https://www.oricon.co.jp/rank/js/w/",
+  "oricon-albums": "https://www.oricon.co.jp/rank/ja/w/",
+};
+const SHORT = {
+  "billboard-hot-100": "Hot 100", "billboard-200": "Billboard 200", "billboard-global-200": "Global 200",
+  "billboard-global-excl-us": "Global Excl. US", "billboard-canadian-hot-100": "Canadian Hot 100",
+  "uk-singles": "UK Singles", "uk-albums": "UK Albums", "aria-singles": "ARIA Singles", "aria-albums": "ARIA Albums",
+  "billboard-japan-hot-100": "Japan Hot 100", "oricon-singles": "Oricon Singles", "oricon-albums": "Oricon Albums",
+};
+let CH = null, chLoaded = false;
+state.chart = store.get("pp:chart", "billboard-hot-100");
+
+const normA = s => (s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/&/g, " and ").replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g, " ").trim();
+const baseName = n => (n || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+function matcher(name) {
+  const n = normA(baseName(name));
+  if (!n) return () => false;
+  return artist => (" " + normA(artist) + " ").includes(" " + n + " ");
+}
+function appearances(name) {
+  if (!CH) return [];
+  const m = matcher(name), out = [];
+  for (const c of CH.charts) for (const e of c.entries || []) if (m(e.artist)) out.push({ c, e });
+  return out;
+}
+function movement(e) {
+  if (e.lw) {
+    const d = e.lw - e.rank;
+    return d > 0 ? { cls: "up", txt: "▲" + d, tip: `Up ${d} from ${e.lw}` } : d < 0 ? { cls: "down", txt: "▼" + -d, tip: `Down ${-d} from ${e.lw}` } : { cls: "same", txt: "=", tip: "Same as last week" };
+  }
+  if (e.weeks > 1) return { cls: "re", txt: "RE", tip: "Re-entry" };
+  if (e.weeks === 1 || e.new) return { cls: "new", txt: "NEW", tip: "New entry" };
+  return { cls: "same", txt: "", tip: "" };
+}
+function fmtWeek(d) {
+  if (!d) return "";
+  const t = new Date(d + "T12:00:00Z");
+  return isNaN(t) ? d : t.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+const primaryArtist = a => (a || "").split(/\s*(?:,|&|\/| feat\.?| featuring | ft\.? | with | x | and )\s*/i)[0].trim() || a;
+
+async function loadCharts() {
+  try {
+    const r = await fetch("data/charts.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error(String(r.status));
+    CH = await r.json();
+    CH.charts = (CH.charts || []).filter(c => (c.entries || []).length);
+  } catch { CH = null; }
+  chLoaded = true;
+  if (CH && !CH.charts.some(c => c.id === state.chart)) state.chart = CH.charts[0]?.id;
+  renderWeek(); renderWatch();
+  if (state.data) renderNow();
+}
+
+// One chip per chart: best position, its title, and how many more entries.
+function chartHits(hits) {
+  const by = new Map();
+  for (const h of hits) { if (!by.has(h.c.id)) by.set(h.c.id, []); by.get(h.c.id).push(h); }
+  return [...by.values()].map(list => { list.sort((a, b) => a.e.rank - b.e.rank); return { ...list[0], others: list.slice(1) }; });
+}
+function hitButton({ c, e, others = [] }) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "hit";
+  const mv = movement(e);
+  b.title = `${c.name}, week of ${fmtWeek(c.week)}: #${e.rank}${mv.tip ? " (" + mv.tip.toLowerCase() + ")" : ""}${e.peak ? ", peak " + e.peak : ""}${e.weeks ? ", " + e.weeks + " weeks" : ""}`;
+  const pk = document.createElement("span"); pk.className = "pk " + rankClass(e.rank); pk.textContent = e.rank;
+  const hc = document.createElement("span"); hc.className = "hc"; hc.textContent = SHORT[c.id] || c.name;
+  const m = document.createElement("span"); m.className = "mv " + mv.cls; m.textContent = mv.txt;
+  const ht = document.createElement("span"); ht.className = "ht"; ht.textContent = e.title;
+  b.append(pk, hc, m, ht);
+  if (others.length) {
+    const more = document.createElement("span"); more.className = "more"; more.textContent = `+${others.length} more`;
+    b.append(more);
+    b.title += "\nAlso: " + others.slice(0, 8).map(o => `#${o.e.rank} ${o.e.title}`).join(", ") + (others.length > 8 ? "…" : "");
+  }
+  b.addEventListener("click", () => { state.chart = c.id; store.set("pp:chart", c.id); setView("week"); renderWeek(e.rank); });
+  return b;
+}
+const CHART_ORDER = Object.keys(SHORT);
+const sortHits = hits => hits.sort((a, b) => CHART_ORDER.indexOf(a.c.id) - CHART_ORDER.indexOf(b.c.id) || a.e.rank - b.e.rank);
+
+function renderWeek(scrollToRank) {
+  const body = $("yourWeekBody");
+  body.innerHTML = "";
+  if (!CH) {
+    $("chartPanel").hidden = true;
+    $("dataUpdated").textContent = "";
+    const p = document.createElement("p"); p.className = "muted";
+    p.textContent = chLoaded ? "This week's charts load on the published site, kissoflife82.github.io/peak-pos. Opened as a local file, only the artist history works." : "Loading this week's charts…";
+    body.append(p);
+    return;
+  }
+  $("chartPanel").hidden = false;
+  $("dataUpdated").textContent = "Charts collected " + relTime(Date.parse(CH.updated));
+  const w = watch();
+  if (!w.length) {
+    const p = document.createElement("p"); p.className = "muted";
+    p.textContent = "Track artists from their history page and they'll be listed here with every chart they're on this week. Click any artist name in a chart below to look them up.";
+    body.append(p);
+  } else {
+    const list = document.createElement("div"); list.className = "yw";
+    const rows = w.map(a => ({ a, hits: sortHits(appearances(a.name)) })).sort((x, y) => (y.hits.length > 0) - (x.hits.length > 0));
+    for (const { a, hits } of rows) {
+      const d = document.createElement("div"); d.className = "yw-artist";
+      const who = document.createElement("div"); who.className = "who";
+      const nb = document.createElement("button"); nb.type = "button"; nb.textContent = baseName(a.name);
+      nb.addEventListener("click", () => { setView("artist"); loadArtist(a.name, a.name).catch(e => showStatus(e.message, false, true)); });
+      who.append(nb);
+      d.append(who);
+      if (hits.length) { const h = document.createElement("div"); h.className = "hits"; chartHits(hits).forEach(x => h.append(hitButton(x))); d.append(h); }
+      else { const p = document.createElement("span"); p.className = "muted"; p.textContent = "Not on any of these charts this week."; d.append(p); }
+      list.append(d);
+    }
+    body.append(list);
+  }
+
+  // chart picker
+  const groups = {};
+  for (const c of CH.charts) (groups[c.country] = groups[c.country] || []).push(c);
+  const mineSet = w.map(a => matcher(a.name));
+  const picker = $("chartPicker");
+  picker.innerHTML = "";
+  for (const [country, cs] of Object.entries(groups)) {
+    const g = document.createElement("div"); g.className = "grp";
+    const lab = document.createElement("span"); lab.textContent = country; g.append(lab);
+    for (const c of cs) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+      b.setAttribute("aria-pressed", String(c.id === state.chart));
+      b.textContent = SHORT[c.id] || c.name;
+      if (mineSet.length && c.entries.some(e => mineSet.some(m => m(e.artist)))) { const dot = document.createElement("span"); dot.className = "dot"; dot.title = "One of your artists is on this chart"; b.append(dot); }
+      b.addEventListener("click", () => { state.chart = c.id; store.set("pp:chart", c.id); renderWeek(); });
+      g.append(b);
+    }
+    picker.append(g);
+  }
+
+  const c = CH.charts.find(x => x.id === state.chart) || CH.charts[0];
+  $("chartName").textContent = c.name;
+  const meta = $("chartMeta");
+  meta.innerHTML = "";
+  meta.append(`Week of ${fmtWeek(c.week)} · ${c.entries.length} positions · `);
+  const a = document.createElement("a"); a.href = CHART_URL[c.id] || "#"; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Official chart"; meta.append(a);
+  if (c.error) { const st = document.createElement("span"); st.className = "stale"; st.textContent = " · Couldn't refresh at the last check; showing the most recent week collected."; meta.append(st); }
+
+  const q = normA($("wkFilter").value);
+  const onlyMine = $("wkMine").checked;
+  const tb = $("weekGrid").tBodies[0];
+  tb.innerHTML = "";
+  let shown = 0;
+  for (const e of c.entries) {
+    const mine = mineSet.some(m => m(e.artist));
+    if (onlyMine && !mine) continue;
+    if (q && !normA(e.title + " " + e.artist).includes(q)) continue;
+    shown++;
+    const tr = document.createElement("tr"); if (mine) tr.className = "mine";
+    tr.id = "wk-" + e.rank;
+    const mv = movement(e);
+    const td = (cls, txt) => { const x = document.createElement("td"); if (cls) x.className = cls; x.textContent = txt; return x; };
+    const mvTd = td("", ""); const mvS = document.createElement("span"); mvS.className = "mv " + mv.cls; mvS.textContent = mv.txt; mvS.title = mv.tip; mvTd.append(mvS);
+    const tt = td("t", "");
+    const ti = document.createElement("span"); ti.className = "title"; ti.textContent = e.title;
+    const ar = document.createElement("button"); ar.type = "button"; ar.className = "artist"; ar.textContent = e.artist; ar.title = `Look up ${primaryArtist(e.artist)}`;
+    ar.addEventListener("click", () => { const n = primaryArtist(e.artist); $("q").value = n; setView("artist"); state.alts = []; lookup(n); });
+    tt.append(ti, ar);
+    tr.append(td("rk", e.rank), mvTd, tt, td("num", e.lw ?? "–"), td("num", e.peak ?? "–"), td("num", e.weeks ?? "–"));
+    tb.append(tr);
+  }
+  if (!shown) { const tr = document.createElement("tr"); const x = document.createElement("td"); x.colSpan = 6; x.className = "muted"; x.textContent = onlyMine ? "None of your tracked artists are on this chart this week." : "No entries match."; tr.append(x); tb.append(tr); }
+  if (scrollToRank) { const row = $("wk-" + scrollToRank); if (row) row.scrollIntoView({ block: "center" }); }
+}
+
+function renderNow() {
+  const panel = $("nowPanel");
+  if (!CH || !state.artist) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const hits = sortHits(appearances(state.artist));
+  const body = $("nowBody"); body.innerHTML = "";
+  if (!hits.length) { const p = document.createElement("span"); p.className = "muted"; p.textContent = "Not on any of the collected charts this week."; body.append(p); return; }
+  const h = document.createElement("div"); h.className = "hits"; chartHits(hits).forEach(x => h.append(hitButton(x))); body.append(h);
+}
+
+function setView(v) {
+  state.view = v;
+  $("weekView").hidden = v !== "week";
+  $("artistView").hidden = v !== "artist";
+  $("tabWeek").setAttribute("aria-selected", String(v === "week"));
+  $("tabArtist").setAttribute("aria-selected", String(v === "artist"));
+  const h = v === "week" ? "#this-week" : "#artist";
+  if (location.hash !== h) history.replaceState(null, "", h);
+}
+document.querySelector("nav.views").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+$("wkFilter").addEventListener("input", () => renderWeek());
+$("wkMine").addEventListener("change", () => renderWeek());
+window.addEventListener("hashchange", () => setView(location.hash === "#artist" ? "artist" : "week"));
+
 // ---------- Events ----------
-$("searchForm").addEventListener("submit", e => { e.preventDefault(); state.alts = []; lookup($("q").value); });
+$("searchForm").addEventListener("submit", e => { e.preventDefault(); state.alts = []; setView("artist"); lookup($("q").value); });
 let sugTimer;
 $("q").addEventListener("input", () => {
   clearTimeout(sugTimer);
@@ -916,7 +1208,10 @@ $("filter").addEventListener("input", renderGrid);
 $("examples").innerHTML = EXAMPLES.map(n => `<button class="chip" type="button" data-ex="${esc(n)}">${esc(n)}</button>`).join("");
 $("examples").addEventListener("click", e => { const b = e.target.closest("[data-ex]"); if (b) { $("q").value = b.dataset.ex; state.alts = []; lookup(b.dataset.ex); } });
 
+setView(location.hash === "#artist" ? "artist" : "week");
 renderWatch();
+renderWeek();
+loadCharts();
 const last = store.get("pp:last");
 if (last && last.title) { $("q").value = last.typed || last.title; loadArtist(last.title, last.typed).catch(e => showStatus(e.message, false, true)); }
 
