@@ -333,9 +333,11 @@ function api(params) {
   const run = async () => {
     const u = new URL(API);
     Object.entries({ format: "json", formatversion: "2", origin: "*", ...params }).forEach(([k, v]) => u.searchParams.set(k, v));
+    let netFail = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       let res;
-      try { res = await fetch(u); } catch (e) { throw new Error("Couldn't reach Wikipedia. Check your connection and try again."); }
+      // A throttled reply often arrives without CORS headers, which the browser reports as a network error.
+      try { res = await fetch(u); netFail = false; } catch (e) { netFail = true; await sleep(2000 * (attempt + 1)); continue; }
       if (res.status === 429 || res.status >= 500) { await sleep(1500 * (attempt + 1)); continue; }
       const text = await res.text();
       if (/too many requests/i.test(text.slice(0, 200))) { await sleep(1500 * (attempt + 1)); continue; }
@@ -343,7 +345,8 @@ function api(params) {
       if (data.error) throw new Error(data.error.info || "Wikipedia returned an error.");
       return data;
     }
-    throw new Error("Wikipedia is rate-limiting requests right now. Wait a minute and try again.");
+    if (netFail && !navigator.onLine) throw new Error("You appear to be offline. Reconnect and try again.");
+    throw new Error("Wikipedia isn't answering right now. It may be limiting requests, or your connection dropped. Wait a minute and try again.");
   };
   const p = queue.then(run, run);
   queue = p.then(() => sleep(250), () => sleep(250));
