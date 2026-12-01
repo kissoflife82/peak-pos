@@ -12,6 +12,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,12 +27,22 @@ MONTHS = {m: i for i, m in enumerate(
      "august", "september", "october", "november", "december"], 1)}
 
 
-def get(url):
+def get(url, pause=1.5):
+    """Fetch a page; on 'too many requests' or a server error, wait and try again."""
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en,ja;q=0.8"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        raw = r.read()
-    time.sleep(1.5)  # be polite between requests
-    return BeautifulSoup(raw, "lxml")
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+            time.sleep(pause)  # be polite between requests
+            return BeautifulSoup(raw, "lxml")
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+            retry = e.headers.get("Retry-After", "")
+            wait = int(retry) if retry.isdigit() else 30 * (attempt + 1)
+            print(f"  {e.code} from {url}; waiting {min(wait, 120)}s", file=sys.stderr)
+            time.sleep(min(wait, 120))
 
 
 def num(s):
@@ -136,12 +147,12 @@ def aria(path):
 def oricon(kind, pages=5):
     out, week = [], None
     base = f"https://www.oricon.co.jp/rank/{kind}/w/"
-    first = get(base)
+    first = get(base, pause=6)
     links = sorted({a["href"] for a in first.select("a[href]") if re.fullmatch(rf"/rank/{kind}/w/\d{{4}}-\d{{2}}-\d{{2}}/", a["href"])})
     if links:
         week = re.search(r"\d{4}-\d{2}-\d{2}", links[-1]).group()
     for p in range(1, pages + 1):
-        s = first if p == 1 else get(f"{base}{week}/p/{p}/")
+        s = first if p == 1 else get(f"{base}{week}/p/{p}/", pause=6)
         for e in s.select("section.box-rank-entry"):
             n = e.select_one("p.num")
             t = e.select_one("h2.title")
