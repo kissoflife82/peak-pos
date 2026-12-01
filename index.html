@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Peak Positions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: one working column. Search bar on top, watchlist rail beside results on wide screens,
+   summary tiles per chart, then a sticky-header peak grid (titles × charts). */
+:root {
+  --bg: #eef0f4;
+  --surface: #ffffff;
+  --ink: #141824;
+  --muted: #5b6275;
+  --line: #d9dde6;
+  --accent: #2d45d6;
+  --accent-ink: #ffffff;
+  --p1: #f2b705;      /* #1 */
+  --p1-ink: #2a1f00;
+  --p10: #2d45d6;     /* top 10 */
+  --p10-ink: #ffffff;
+  --p40: #b9c4f5;     /* 11–40 */
+  --p40-ink: #18235e;
+  --p100: #e3e7f3;    /* 41+ */
+  --p100-ink: #3a4160;
+  --new: #0f8a5f;
+  --warn: #b4441b;
+  --font-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f121a; --surface: #171b26; --ink: #e8eaf2; --muted: #9aa1b6; --line: #2a3042;
+    --accent: #7d8fff; --accent-ink: #0b0e18;
+    --p1: #f2b705; --p1-ink: #231a00; --p10: #5b70f0; --p10-ink: #ffffff;
+    --p40: #2c3a86; --p40-ink: #dfe4ff; --p100: #232a3d; --p100-ink: #b7bfd8;
+    --new: #39c48f; --warn: #f08a5d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f121a; --surface: #171b26; --ink: #e8eaf2; --muted: #9aa1b6; --line: #2a3042;
+  --accent: #7d8fff; --accent-ink: #0b0e18;
+  --p1: #f2b705; --p1-ink: #231a00; --p10: #5b70f0; --p10-ink: #ffffff;
+  --p40: #2c3a86; --p40-ink: #dfe4ff; --p100: #232a3d; --p100-ink: #b7bfd8;
+  --new: #39c48f; --warn: #f08a5d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+[hidden] { display: none !important; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
+header.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+.brand h1 { font: 800 clamp(28px, 4vw, 40px)/1 var(--font-display); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+.brand h1 span { color: var(--accent); }
+.brand p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
+
+form.search { display: flex; gap: 8px; flex: 1 1 380px; max-width: 560px; }
+form.search input {
+  flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface);
+}
+.btn {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 10px;
+  padding: 10px 14px; cursor: pointer; font-weight: 500; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.small { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+aside.watch { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+aside.watch h2, .section-h { font: 700 12px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; }
+.watch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.watch-list li { display: flex; align-items: center; gap: 6px; }
+.watch-list button.name {
+  flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px; border-radius: 8px; cursor: pointer;
+  display: grid; gap: 2px;
+}
+.watch-list button.name:hover, .watch-list button.name.active { background: var(--bg); }
+.watch-list .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-list .meta { font-size: 12px; color: var(--muted); }
+.watch-list .meta .chg { color: var(--new); font-weight: 600; }
+.watch-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.x { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 6px; font-size: 16px; line-height: 1; }
+.x:hover { color: var(--warn); }
+
+main { display: grid; gap: 20px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; min-width: 0; }
+
+.empty h2 { font: 700 22px/1.2 var(--font-display); margin: 0 0 8px; }
+.empty p { margin: 0 0 14px; color: var(--muted); max-width: 62ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chip[aria-pressed="true"] .count { color: inherit; opacity: .75; }
+
+.status { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+.status.error { color: var(--warn); }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+.artist-head { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: space-between; align-items: start; }
+.artist-head h2 { font: 800 clamp(26px, 3.4vw, 36px)/1.05 var(--font-display); margin: 0; letter-spacing: -0.015em; text-wrap: balance; }
+.artist-head .sources { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.artist-head .sources a { margin-right: 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.alts { font-size: 13px; color: var(--muted); margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.alts .chip { font-size: 12px; padding: 3px 10px; }
+
+.diff-banner { margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--new) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--new) 40%, var(--line)); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.diff-banner strong { color: var(--new); }
+
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 18px; }
+.tabs .chip { font-weight: 600; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 16px; }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; background: var(--surface); }
+.tile .code { font: 700 13px/1 var(--font-display); letter-spacing: .06em; }
+.tile .chart { font-size: 12px; color: var(--muted); line-height: 1.3; min-height: 2.6em; }
+.tile .best { display: flex; align-items: baseline; gap: 8px; }
+.tile .best .n { font: 600 28px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.tile .best .lbl { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tile .stats span { white-space: nowrap; }
+.tile .stats { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tile .stats b { color: var(--ink); font-family: var(--font-mono); }
+.tile.top1 { border-color: var(--p1); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 20px 0 12px; }
+.controls label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.controls select, .controls input[type="search"] { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.controls input[type="search"] { min-width: 0; width: 180px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); align-items: center; }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
+
+.grid-wrap { overflow: auto; max-height: 72vh; border: 1px solid var(--line); border-radius: 12px; }
+table.peaks { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+table.peaks th, table.peaks td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+table.peaks thead th {
+  position: sticky; top: 0; z-index: 2; background: var(--surface);
+  font: 700 12px/1.2 var(--font-display); letter-spacing: .05em; cursor: pointer; user-select: none;
+  border-bottom: 2px solid var(--line);
+}
+table.peaks thead th .full { display: block; font: 400 10px/1.2 var(--font-body); letter-spacing: 0; color: var(--muted); max-width: 9em; white-space: normal; margin: 2px auto 0; }
+table.peaks thead th[aria-sort="ascending"]::after { content: " ▲"; color: var(--accent); }
+table.peaks thead th[aria-sort="descending"]::after { content: " ▼"; color: var(--accent); }
+table.peaks th.t, table.peaks td.t { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; white-space: normal; min-width: 200px; max-width: 320px; }
+table.peaks thead th.t { z-index: 3; }
+table.peaks td.t .title { font-weight: 600; }
+table.peaks td.t .sub { display: block; font-size: 12px; color: var(--muted); }
+table.peaks td.yr { color: var(--muted); font-variant-numeric: tabular-nums; }
+table.peaks tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.pk {
+  display: inline-grid; place-items: center; min-width: 2.4em; height: 1.9em; padding: 0 6px; border-radius: 6px;
+  font: 600 13px/1 var(--font-mono); font-variant-numeric: tabular-nums; position: relative;
+}
+.pk.r1 { background: var(--p1); color: var(--p1-ink); }
+.pk.r10 { background: var(--p10); color: var(--p10-ink); }
+.pk.r40 { background: var(--p40); color: var(--p40-ink); }
+.pk.r100 { background: var(--p100); color: var(--p100-ink); }
+.pk.none { color: var(--muted); font-weight: 400; }
+.pk.up { box-shadow: 0 0 0 2px var(--new); }
+.badge { display: inline-block; font: 700 10px/1 var(--font-display); letter-spacing: .06em; padding: 3px 6px; border-radius: 4px; background: var(--new); color: #fff; vertical-align: 2px; margin-left: 6px; }
+.count { color: var(--muted); font-size: 13px; }
+
+footer.note { color: var(--muted); font-size: 13px; max-width: 80ch; }
+footer.note p { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Peak <span>Positions</span></h1>
+      <p>Look up an artist and see where every single and album peaked on Billboard, ARIA, the UK Official Charts, Oricon / Billboard Japan, Circle (Korea) and more.</p>
+    </div>
+    <form class="search" id="searchForm" autocomplete="off">
+      <input id="q" type="search" placeholder="Artist name, e.g. Kylie Minogue" aria-label="Artist name" list="suggest">
+      <datalist id="suggest"></datalist>
+      <button class="btn primary" type="submit">Look up</button>
+    </form>
+  </header>
+
+  <div class="layout">
+    <aside class="watch" aria-label="Tracked artists">
+      <h2>Tracked artists</h2>
+      <ul class="watch-list" id="watchList"></ul>
+      <p class="watch-empty" id="watchEmpty">Nothing tracked yet. Look up an artist and press <b>Track</b> to save their peaks. Next time you open them, new entries and higher peaks are highlighted.</p>
+      <button class="btn small" id="checkAll" hidden>Check all for changes</button>
+    </aside>
+
+    <main>
+      <section class="panel empty" id="emptyState">
+        <h2>Who are you following?</h2>
+        <p>Peaks come from the chart tables on each artist's English Wikipedia discography pages, which editors keep current with the official chart sources. Try one of these:</p>
+        <div class="chips" id="examples"></div>
+      </section>
+
+      <section class="panel" id="statusPanel" hidden>
+        <div class="status" id="status"></div>
+      </section>
+
+      <section class="panel" id="result" hidden>
+        <div class="artist-head">
+          <div>
+            <h2 id="artistName"></h2>
+            <div class="sources" id="sources"></div>
+          </div>
+          <div class="actions">
+            <button class="btn" id="trackBtn"></button>
+            <button class="btn" id="refreshBtn" title="Fetch the latest version of these pages">Refresh</button>
+          </div>
+        </div>
+        <div class="alts" id="alts" hidden></div>
+        <div class="diff-banner" id="diffBanner" hidden>
+          <span id="diffText"></span>
+          <button class="btn small" id="seenBtn">Mark as seen</button>
+        </div>
+
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <div class="tiles" id="tiles"></div>
+
+        <div class="controls">
+          <label><input type="checkbox" id="majorOnly" checked> Major charts only</label>
+          <label>Section <select id="sectionSel"></select></label>
+          <label>Filter <input type="search" id="filter" placeholder="Title"></label>
+          <label><input type="checkbox" id="chartedOnly"> Hide entries with no peaks shown</label>
+          <span class="count" id="count"></span>
+        </div>
+        <div class="legend">
+          <span><i style="background:var(--p1)"></i>#1</span>
+          <span><i style="background:var(--p10)"></i>Top 10</span>
+          <span><i style="background:var(--p40)"></i>11–40</span>
+          <span><i style="background:var(--p100)"></i>41+</span>
+          <span>— did not chart</span>
+          <span><i style="background:transparent;box-shadow:0 0 0 2px var(--new) inset"></i>Higher than last check</span>
+        </div>
+        <div class="grid-wrap" style="margin-top:10px">
+          <table class="peaks" id="grid"><thead></thead><tbody></tbody></table>
+        </div>
+      </section>
+
+      <footer class="note">
+        <p>Positions are all-time peaks as listed on Wikipedia. Columns are the charts each page tracks, so a chart missing for one artist may simply not be listed for them. Wikipedia usually updates within days of a chart week; check the official chart sites for this week's numbers.</p>
+        <p>Content from Wikipedia is available under CC BY-SA 4.0. Source pages are linked above each result.</p>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const API = "https://en.wikipedia.org/w/api.php";
+const CACHE_TTL = 6 * 60 * 60 * 1000;
+const EXAMPLES = ["Taylor Swift", "BTS", "Kylie Minogue", "Ado", "NewJeans", "Ed Sheeran"];
+
+// Major charts: label pattern → display order. Anything else shows under "All charts".
+const MAJOR = [
+  { re: /^US$/, name: "Billboard (US)" },
+  { re: /^UK$/, name: "Official Charts (UK)" },
+  { re: /^AUS$/, name: "ARIA (Australia)" },
+  { re: /^JPN\b/, name: "Japan" },
+  { re: /^KOR\b/, name: "South Korea" },
+  { re: /^CAN$/, name: "Canada" },
+  { re: /^(WW|GLO|GLOBAL|WORLD)\b/, name: "Global" },
+];
+const FLAGSHIP = /^(billboard hot 100|billboard 200|uk (singles|albums) chart|official (singles|albums) chart|official charts company|aria( (singles|albums) chart| charts)?|australian recording industry association|oricon( (singles|albums|combined singles|combined albums) chart)?|billboard japan( hot 100)?|japan hot 100|circle( digital| album)? chart|gaon( digital| album)? chart|canadian (hot 100|albums chart)|billboard canadian (hot 100|albums)|billboard global 200)$/i;
+const majorRank = label => { const u = label.toUpperCase(); const i = MAJOR.findIndex(m => m.re.test(u)); return i; };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- Wikipedia API (sequential, gentle) ----------
+let queue = Promise.resolve();
+function api(params) {
+  const run = async () => {
+    const u = new URL(API);
+    Object.entries({ format: "json", formatversion: "2", origin: "*", ...params }).forEach(([k, v]) => u.searchParams.set(k, v));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let res;
+      try { res = await fetch(u); } catch (e) { throw new Error("Couldn't reach Wikipedia. Check your connection and try again."); }
+      if (res.status === 429 || res.status >= 500) { await sleep(1500 * (attempt + 1)); continue; }
+      const text = await res.text();
+      if (/too many requests/i.test(text.slice(0, 200))) { await sleep(1500 * (attempt + 1)); continue; }
+      let data; try { data = JSON.parse(text); } catch { throw new Error("Wikipedia sent an unexpected response. Try again in a minute."); }
+      if (data.error) throw new Error(data.error.info || "Wikipedia returned an error.");
+      return data;
+    }
+    throw new Error("Wikipedia is rate-limiting requests right now. Wait a minute and try again.");
+  };
+  const p = queue.then(run, run);
+  queue = p.then(() => sleep(250), () => sleep(250));
+  return p;
+}
+
+async function searchArtists(q) {
+  const d = await api({ action: "query", list: "search", srsearch: q, srlimit: "6", srprop: "" });
+  return (d.query?.search || []).map(s => s.title);
+}
+
+// Find discography pages for a Wikipedia article title.
+async function resolvePages(title, typed) {
+  const bases = new Set([title.replace(/\s*\([^)]*\)\s*$/, "").trim()]);
+  if (typed) bases.add(typed.trim());
+  const cands = [];
+  for (const b of bases) {
+    for (const suf of [" discography", " singles discography", " albums discography", " songs discography"]) cands.push(b + suf);
+  }
+  const d = await api({ action: "query", titles: cands.join("|"), redirects: "1" });
+  const pages = (d.query?.pages || []).filter(p => !p.missing && !p.invalid && p.ns === 0).map(p => p.title);
+  // Discography titles first; if a "X discography" redirects to the main article, that article shows up here too.
+  const out = [...new Set(pages)];
+  out.sort((a, b) => (/discography/i.test(b) - /discography/i.test(a)));
+  if (!out.length) out.push(title);
+  return out;
+}
+
+async function fetchParsed(page, force) {
+  const key = "pp:page:" + page;
+  const hit = store.get(key);
+  if (!force && hit && Date.now() - hit.at < CACHE_TTL) return hit;
+  const d = await api({ action: "parse", page, prop: "text", redirects: "1", disableeditsection: "1", disabletoc: "1" });
+  const parsed = parseDiscography(d.parse.text, d.parse.title);
+  const rec = { at: Date.now(), title: d.parse.title, rows: parsed.rows, charts: parsed.charts };
+  if (!store.set(key, rec)) pruneCache();
+  return rec;
+}
+function pruneCache() {
+  try { Object.keys(localStorage).filter(k => k.startsWith("pp:page:")).forEach(k => localStorage.removeItem(k)); } catch {}
+}
+
+// ---------- Parser ----------
+function cellText(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll("sup.reference, style, script, .sortkey, .mw-ref, [style*='display:none'], .reference").forEach(n => n.remove());
+  c.querySelectorAll("br").forEach(n => n.replaceWith("\n"));
+  c.querySelectorAll("li").forEach(n => n.append("\n"));
+  return c.textContent.replace(/\[[a-z0-9 ]{1,6}\]/gi, "").replace(/[ \t ]+/g, " ").replace(/\n\s*/g, "\n").trim();
+}
+
+function buildGrid(table) {
+  const grid = [];
+  const rows = [...table.rows];
+  rows.forEach((tr, r) => {
+    grid[r] = grid[r] || [];
+    let c = 0;
+    for (const cell of tr.cells) {
+      while (grid[r][c]) c++;
+      const rs = Math.max(1, Math.min(parseInt(cell.getAttribute("rowspan")) || 1, 500));
+      const cs = Math.max(1, Math.min(parseInt(cell.getAttribute("colspan")) || 1, 60));
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) {
+        const rr = r + i; grid[rr] = grid[rr] || [];
+        grid[rr][c + j] = { cell, origin: i === 0 && j === 0, rowStart: i === 0 };
+      }
+      c += cs;
+    }
+  });
+  return { grid: grid.slice(0, rows.length), rows };
+}
+
+function classify(h2, h3, h4, pageTitle, caption) {
+  const heads = [h2, h3, h4].filter(Boolean).join(" ");
+  const albumRe = /\balbums?\b|extended play|\bEPs?\b|mixtape|compilation|box set|video|single albums?|reissue/i;
+  if (/\bsingle albums?\b/i.test(heads)) return "albums";
+  if (/single|song|featured|appearance|soundtrack/i.test(heads) && !/\balbums\b/i.test(heads)) return "songs";
+  if (albumRe.test(heads)) return "albums";
+  if (/singles|songs/i.test(pageTitle)) return "songs";
+  if (/albums/i.test(pageTitle)) return "albums";
+  if (/singles|songs/i.test(caption)) return "songs";
+  if (albumRe.test(caption)) return "albums";
+  return "songs";
+}
+
+function parseDiscography(html, pageTitle) {
+  const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, "text/html");
+  const rows = [];
+  const charts = {}; // key "cat|LABEL" → { label, name, href }
+  let h2 = "", h3 = "", h4 = "";
+  for (const el of doc.querySelectorAll("h2, h3, h4, table.wikitable")) {
+    const tag = el.tagName;
+    if (tag === "H2") { h2 = cellText(el); h3 = h4 = ""; continue; }
+    if (tag === "H3") { h3 = cellText(el); h4 = ""; continue; }
+    if (tag === "H4") { h4 = cellText(el); continue; }
+    if (/^(references|notes|see also|external links|footnotes)$/i.test(h2)) continue;
+    const table = el;
+    if (table.parentElement && table.parentElement.closest("table")) continue; // nested
+    const { grid, rows: trs } = buildGrid(table);
+    // header rows: leading rows with no <td> and no row-scoped th
+    let hdrEnd = 0;
+    while (hdrEnd < trs.length && ![...trs[hdrEnd].cells].some(c => c.tagName === "TD" || c.getAttribute("scope") === "row")) hdrEnd++;
+    if (hdrEnd === 0 || hdrEnd >= trs.length) continue;
+    // locate "Peak chart positions"
+    let peakCols = null;
+    for (let r = 0; r < hdrEnd && !peakCols; r++) {
+      grid[r].forEach((s, c) => {
+        if (peakCols || !s || !s.origin) return;
+        if (/peak/i.test(cellText(s.cell))) {
+          const cs = parseInt(s.cell.getAttribute("colspan")) || 1;
+          peakCols = { start: c, end: c + cs, row: r };
+        }
+      });
+    }
+    if (!peakCols) continue;
+    const width = Math.max(...grid.slice(0, hdrEnd).map(g => g.length));
+    const headText = c => { for (let r = hdrEnd - 1; r >= 0; r--) { const s = grid[r][c]; if (s) return cellText(s.cell); } return ""; };
+    let yearCol = -1, detailCol = -1, albumCol = -1;
+    for (let c = 0; c < width; c++) {
+      if (c >= peakCols.start && c < peakCols.end) continue;
+      const t = headText(c);
+      if (/^year/i.test(t) && yearCol < 0) yearCol = c;
+      else if (/details/i.test(t) && detailCol < 0) detailCol = c;
+      else if (/^album/i.test(t) && albumCol < 0) albumCol = c;
+    }
+    const caption = table.caption ? cellText(table.caption) : "";
+    const cat = classify(h2, h3, h4, pageTitle, caption);
+    const sectionParts = [h2, h3, h4].filter(h => h && !/^(\d{4}s|\d{4}[–-]\d{2,4}|discography)$/i.test(h));
+    const section = sectionParts.join(" › ") || (cat === "albums" ? "Albums" : "Singles");
+
+    const colInfo = [];
+    for (let c = peakCols.start; c < peakCols.end; c++) {
+      let s = null;
+      for (let r = hdrEnd - 1; r > peakCols.row; r--) { if (grid[r][c]) { s = grid[r][c]; break; } }
+      if (!s) { colInfo.push(null); continue; }
+      const label = cellText(s.cell).split("\n")[0].replace(/\s+/g, " ").trim();
+      if (!label) { colInfo.push(null); continue; }
+      const a = s.cell.querySelector("a[title]");
+      const name = a ? a.getAttribute("title") : "";
+      const href = a ? a.getAttribute("href") : "";
+      const id = label + "|" + name.toLowerCase();
+      const key = cat + "|" + id;
+      if (!charts[key]) charts[key] = { cat, id, label, name, href };
+      colInfo.push({ key, label, id });
+    }
+
+    for (let r = hdrEnd; r < trs.length; r++) {
+      const g = grid[r];
+      if (!g || !g[0]) continue;
+      // footnote rows: one cell spanning the chart columns
+      const firstPeak = g[peakCols.start];
+      if (!firstPeak || (firstPeak.cell === g[0].cell)) continue;
+      if (peakCols.end - peakCols.start > 1 && g[peakCols.end - 1] && g[peakCols.end - 1].cell === firstPeak.cell) continue;
+      // title cell: the row-scoped th, else first column
+      let tcell = [...trs[r].cells].find(c => c.getAttribute("scope") === "row") || g[0].cell;
+      const rawTitle = cellText(tcell);
+      if (!rawTitle) continue;
+      const lines = rawTitle.split("\n").map(s => s.trim()).filter(Boolean);
+      let title = (lines[0] || "").trim();
+      const qm = title.match(/^["“'‘](.+?)["”'’](.*)$/);
+      title = (qm ? qm[1] + qm[2] : title).replace(/^["“”]+|["“”]+$/g, "").trim();
+      if (!title || /denotes|did not chart|not released|^—/.test(title)) continue;
+      const sub = lines.slice(1).join(" ").replace(/^\(|\)$/g, "").trim();
+      let year = "";
+      if (yearCol >= 0 && g[yearCol]) year = (cellText(g[yearCol].cell).match(/\b(19|20)\d{2}\b/) || [""])[0];
+      if (!year && detailCol >= 0 && g[detailCol]) year = (cellText(g[detailCol].cell).match(/\b(19|20)\d{2}\b/) || [""])[0];
+      if (!year) year = (rawTitle.match(/\b(19|20)\d{2}\b/) || [""])[0];
+      const album = albumCol >= 0 && g[albumCol] ? cellText(g[albumCol].cell).split("\n")[0].replace(/^Non-album single$/i, "Non-album single") : "";
+      const peaks = {};
+      let any = false;
+      colInfo.forEach((ci, i) => {
+        if (!ci) return;
+        const s = g[peakCols.start + i];
+        if (!s) return;
+        const t = cellText(s.cell);
+        const m = t.match(/^\s*(\d{1,3})\b/);
+        if (m) { const n = parseInt(m[1]); if (n > 0) { peaks[ci.id] = n; any = true; } }
+        else if (/^[—–-]/.test(t)) peaks[ci.id] = null;
+      });
+      if (!any && !Object.keys(peaks).length) continue;
+      rows.push({ cat, section, title, sub, year, album, peaks, page: pageTitle });
+    }
+  }
+  return { rows, charts };
+}
+
+// ---------- Merge pages ----------
+const norm = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g, "");
+function mergePages(recs) {
+  const map = new Map();
+  const charts = {};
+  for (const rec of recs) {
+    Object.assign(charts, Object.fromEntries(Object.entries(rec.charts).filter(([k]) => !charts[k])));
+    for (const row of rec.rows) {
+      const key = row.cat + "|" + norm(row.title) + "|" + row.year;
+      const ex = map.get(key);
+      if (!ex) { map.set(key, { ...row, key, peaks: { ...row.peaks } }); continue; }
+      for (const [l, v] of Object.entries(row.peaks)) {
+        if (v != null && (ex.peaks[l] == null || v < ex.peaks[l])) ex.peaks[l] = v;
+        else if (!(l in ex.peaks)) ex.peaks[l] = v;
+      }
+      if (!ex.album && row.album) ex.album = row.album;
+    }
+  }
+  const rows = [...map.values()];
+  // Same label can mean different charts (e.g. "US" = Hot 100 in one table, Dance Club Songs in another).
+  // The variant with the most entries keeps the plain label; others get the chart name appended.
+  const counts = {};
+  rows.forEach(r => Object.keys(r.peaks).forEach(id => { const k = r.cat + "|" + id; counts[k] = (counts[k] || 0) + 1; }));
+  const byLabel = {};
+  Object.entries(charts).forEach(([k, c]) => { (byLabel[c.cat + "|" + c.label] = byLabel[c.cat + "|" + c.label] || []).push(k); });
+  const out = {};
+  Object.values(byLabel).forEach(keys => {
+    const score = k => (FLAGSHIP.test(charts[k].name) ? 1e6 : 0) + (counts[k] || 0);
+    keys.sort((a, b) => score(b) - score(a));
+    keys.forEach((k, i) => {
+      const c = charts[k];
+      const flagship = !c.name || FLAGSHIP.test(c.name);
+      const major = i === 0 && majorRank(c.label) >= 0 && flagship;
+      const plain = i === 0 && (flagship || majorRank(c.label) < 0);
+      out[k] = { ...c, display: plain ? c.label : `${c.label} (${shortName(c.name) || "alt."})`, canonical: plain, major };
+    });
+  });
+  return { rows, charts: out };
+}
+
+// ---------- State ----------
+const state = {
+  artist: null,          // display name (wiki title)
+  typed: "",
+  pages: [],
+  data: null,            // merged
+  cat: "songs",
+  sort: { col: null, dir: 1 },
+  alts: [],
+};
+const watch = () => store.get("pp:watch", []);
+const saveWatch = w => store.set("pp:watch", w);
+const findWatch = name => watch().find(w => w.name === name);
+
+function snapshotOf(data) {
+  const snap = {};
+  for (const r of data.rows) snap[r.key] = r.peaks;
+  return snap;
+}
+function diffAgainst(data, snap) {
+  if (!snap) return null;
+  const fresh = new Set(), up = new Map();
+  for (const r of data.rows) {
+    const old = snap[r.key];
+    if (!old) { if (Object.values(r.peaks).some(v => v != null)) fresh.add(r.key); continue; }
+    for (const [l, v] of Object.entries(r.peaks)) {
+      if (v == null) continue;
+      const o = old[l];
+      if (o == null || v < o) { if (!up.has(r.key)) up.set(r.key, {}); up.get(r.key)[l] = o ?? null; }
+    }
+  }
+  return { fresh, up };
+}
+
+// ---------- Load flow ----------
+async function lookup(query, opts = {}) {
+  query = query.trim();
+  if (!query) return;
+  showStatus(`Searching Wikipedia for “${query}”…`, true);
+  try {
+    let title = opts.title;
+    let alts = state.alts;
+    if (!title) {
+      const tracked = findWatch(query);
+      if (tracked) { title = tracked.name; }
+      else {
+        const results = await searchArtists(query);
+        if (!results.length) throw new Error(`No Wikipedia article found for “${query}”. Check the spelling.`);
+        const base = results.map(t => t.replace(/ (singles |albums |songs )?discography$/i, ""));
+        title = base[0];
+        alts = [...new Set(base)].filter(t => t !== title).slice(0, 5);
+      }
+    }
+    await loadArtist(title, query, { force: opts.force, alts });
+  } catch (e) {
+    showStatus(e.message || String(e), false, true);
+  }
+}
+
+async function loadArtist(title, typed, { force = false, alts = [] } = {}) {
+  showStatus(`Finding discography pages for ${title}…`, true);
+  const tracked = findWatch(title);
+  const pages = tracked && !force ? tracked.pages : await resolvePages(title, typed);
+  const recs = [];
+  for (const [i, p] of pages.entries()) {
+    showStatus(`Reading chart tables (${i + 1} of ${pages.length}): ${p}`, true);
+    recs.push(await fetchParsed(p, force));
+  }
+  const data = mergePages(recs);
+  state.artist = title; state.typed = typed; state.pages = recs.map(r => r.title); state.data = data; state.alts = alts;
+  state.sort = { col: null, dir: 1 };
+  if (!data.rows.some(r => r.cat === state.cat)) state.cat = data.rows[0]?.cat || "songs";
+  if (tracked && force) { const w = watch(); const t = w.find(x => x.name === title); t.pages = state.pages; saveWatch(w); }
+  store.set("pp:last", { title, typed });
+  $("statusPanel").hidden = true;
+  if (!data.rows.length) {
+    showStatus(`Found ${pages.join(", ")} but no chart-position tables on ${pages.length > 1 ? "them" : "it"}. The artist may not have charted, or the page uses a different layout.`, false, true);
+    $("result").hidden = true; renderAlts(); return;
+  }
+  render();
+}
+
+function showStatus(msg, busy, error) {
+  $("emptyState").hidden = true;
+  $("statusPanel").hidden = false;
+  const s = $("status");
+  s.className = "status" + (error ? " error" : "");
+  s.innerHTML = (busy ? '<div class="spinner" aria-hidden="true"></div>' : "") + `<span>${esc(msg)}</span>`;
+  if (error && state.alts.length) renderAltsInto(s);
+}
+
+// ---------- Render ----------
+function chartColumns(cat, majorOnly) {
+  const ch = Object.values(state.data.charts).filter(c => c.cat === cat);
+  const used = new Set();
+  state.data.rows.filter(r => r.cat === cat).forEach(r => Object.keys(r.peaks).forEach(l => used.add(l)));
+  let cols = ch.filter(c => used.has(c.id));
+  const isMajor = c => c.major;
+  if (majorOnly) cols = cols.filter(isMajor);
+  cols.sort((a, b) => {
+    const ra = isMajor(a) ? majorRank(a.label) : -1, rb = isMajor(b) ? majorRank(b.label) : -1;
+    if (ra >= 0 && rb >= 0) return ra - rb || a.label.localeCompare(b.label);
+    if (ra >= 0) return -1; if (rb >= 0) return 1;
+    return 0;
+  });
+  return cols;
+}
+
+function rankClass(n) { return n == null ? "none" : n === 1 ? "r1" : n <= 10 ? "r10" : n <= 40 ? "r40" : "r100"; }
+
+function render() {
+  const { data } = state;
+  $("result").hidden = false;
+  $("emptyState").hidden = true;
+  $("artistName").textContent = state.artist.replace(/\s*\((singer|band|group|rapper|musician|South Korean band|entertainer)[^)]*\)$/i, "");
+  $("sources").innerHTML = "Source: " + state.pages.map(p => `<a href="https://en.wikipedia.org/wiki/${encodeURIComponent(p.replace(/ /g, "_"))}" target="_blank" rel="noopener">${esc(p)}</a>`).join("");
+  const tracked = findWatch(state.artist);
+  $("trackBtn").textContent = tracked ? "Tracking ✓" : "Track";
+  $("trackBtn").className = "btn" + (tracked ? "" : " primary");
+  $("trackBtn").title = tracked ? "Stop tracking this artist" : "Save these peaks and highlight changes next time";
+  renderAlts();
+
+  // diff
+  const diff = tracked ? diffAgainst(data, tracked.snapshot) : null;
+  state.diff = diff;
+  const nNew = diff ? diff.fresh.size : 0, nUp = diff ? diff.up.size : 0;
+  if (diff && (nNew || nUp)) {
+    $("diffBanner").hidden = false;
+    const when = new Date(tracked.seenAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    $("diffText").innerHTML = `Since ${esc(when)}: ` + [nNew ? `<strong>${nNew} new ${nNew === 1 ? "entry" : "entries"}</strong>` : "", nUp ? `<strong>${nUp} with higher peaks</strong>` : ""].filter(Boolean).join(" and ") + ".";
+  } else $("diffBanner").hidden = true;
+
+  // tabs
+  const cats = [["songs", "Singles & songs"], ["albums", "Albums & EPs"]].filter(([c]) => data.rows.some(r => r.cat === c));
+  $("tabs").innerHTML = cats.map(([c, l]) => `<button class="chip" role="tab" data-cat="${c}" aria-pressed="${c === state.cat}" aria-selected="${c === state.cat}">${l} <span class="count">${data.rows.filter(r => r.cat === c).length}</span></button>`).join("");
+
+  // sections
+  const secs = [...new Set(data.rows.filter(r => r.cat === state.cat).map(r => r.section))];
+  const prev = $("sectionSel").value;
+  $("sectionSel").innerHTML = `<option value="">All</option>` + secs.map(s => `<option>${esc(s)}</option>`).join("");
+  if (secs.includes(prev)) $("sectionSel").value = prev;
+
+  renderTiles();
+  renderGrid();
+}
+
+function renderAlts() {
+  const el = $("alts");
+  if (!state.alts.length) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = "";
+  renderAltsInto(el);
+}
+function renderAltsInto(el) {
+  const wrap = document.createElement("span");
+  wrap.className = "alts";
+  wrap.style.margin = "0";
+  wrap.append("Not who you meant? ");
+  state.alts.forEach(t => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button"; b.textContent = t;
+    b.addEventListener("click", () => { const others = [state.artist, ...state.alts].filter(x => x && x !== t); lookup(t, { title: t }).then(() => {}); state.alts = others; });
+    wrap.append(b);
+  });
+  el.append(wrap);
+}
+
+function renderTiles() {
+  const cols = chartColumns(state.cat, true);
+  const rows = state.data.rows.filter(r => r.cat === state.cat);
+  const tiles = cols.map(c => {
+    const vals = rows.map(r => [r.peaks[c.id], r]).filter(([v]) => v != null);
+    if (!vals.length) return `<div class="tile"><div class="code">${esc(c.label)}</div><div class="chart">${esc(c.name || MAJOR[majorRank(c.label)]?.name || "")}</div><div class="best"><span class="n">—</span><span class="lbl">No entries</span></div></div>`;
+    vals.sort((a, b) => a[0] - b[0] || (a[1].year || "").localeCompare(b[1].year || ""));
+    const [best, br] = vals[0];
+    const n1 = vals.filter(([v]) => v === 1).length, n10 = vals.filter(([v]) => v <= 10).length;
+    return `<div class="tile${best === 1 ? " top1" : ""}">
+      <div class="code">${esc(c.label)}</div>
+      <div class="chart">${esc(c.name || MAJOR[majorRank(c.label)]?.name || "")}</div>
+      <div class="best"><span class="n">${best === 1 ? "#1" : best}</span><span class="lbl" title="${esc(br.title)}">${best === 1 && n1 > 1 ? esc(n1 + " number ones") : "best: " + esc(br.title)}</span></div>
+      <div class="stats"><span><b>${vals.length}</b> charted</span><span><b>${n10}</b> top 10</span><span><b>${n1}</b> #1</span></div>
+    </div>`;
+  });
+  $("tiles").innerHTML = tiles.join("") || `<p class="count">None of the major charts appear on these pages. Untick “Major charts only” to see every chart listed.</p>`;
+}
+
+function renderGrid() {
+  const majorOnly = $("majorOnly").checked;
+  let cols = chartColumns(state.cat, majorOnly);
+  if (!cols.length && majorOnly) cols = chartColumns(state.cat, false);
+  const sec = $("sectionSel").value;
+  const q = norm($("filter").value || "");
+  const chartedOnly = $("chartedOnly").checked;
+  let rows = state.data.rows.filter(r => r.cat === state.cat && (!sec || r.section === sec) && (!q || norm(r.title).includes(q)));
+  if (chartedOnly) rows = rows.filter(r => cols.some(c => r.peaks[c.id] != null));
+  const { col, dir } = state.sort;
+  if (col === "title") rows.sort((a, b) => dir * a.title.localeCompare(b.title));
+  else if (col === "year") rows.sort((a, b) => dir * ((a.year || "9999").localeCompare(b.year || "9999")));
+  else if (col) rows.sort((a, b) => {
+    const va = a.peaks[col] ?? 9999, vb = b.peaks[col] ?? 9999;
+    return dir * (va - vb);
+  });
+  const diff = state.diff;
+  const ariaSort = k => state.sort.col === k ? (state.sort.dir > 0 ? "ascending" : "descending") : "none";
+  $("grid").tHead.innerHTML = `<tr><th class="t" data-sort="title" aria-sort="${ariaSort("title")}" scope="col">Title</th><th data-sort="year" aria-sort="${ariaSort("year")}" scope="col">Year</th>` +
+    cols.map(c => `<th data-sort="${esc(c.id)}" aria-sort="${ariaSort(c.id)}" scope="col" title="${esc(c.name)}">${esc(c.display)}<span class="full">${esc(c.canonical ? shortName(c.name) : "")}</span></th>`).join("") + "</tr>";
+  $("grid").tBodies[0].innerHTML = rows.map(r => {
+    const isNew = diff && diff.fresh.has(r.key);
+    const ups = diff && diff.up.get(r.key);
+    const subs = [r.sub, r.album && r.album !== r.title ? r.album : "", sec ? "" : r.section].filter(Boolean);
+    return `<tr><td class="t"><span class="title">${esc(r.title)}</span>${isNew ? '<span class="badge">NEW</span>' : ""}${subs.length ? `<span class="sub">${esc(subs.join(" · "))}</span>` : ""}</td><td class="yr">${esc(r.year)}</td>` +
+      cols.map(c => {
+        const v = r.peaks[c.id];
+        if (!(c.id in r.peaks)) return `<td><span class="pk none" title="Not listed">·</span></td>`;
+        const up = ups && c.id in ups;
+        const tip = up ? (ups[c.id] == null ? "New on this chart since last check" : `Up from ${ups[c.id]} since last check`) : "";
+        return `<td><span class="pk ${rankClass(v)}${up ? " up" : ""}"${tip ? ` title="${esc(tip)}"` : ""}>${v == null ? "—" : v}</span></td>`;
+      }).join("") + "</tr>";
+  }).join("") || `<tr><td class="t" colspan="${cols.length + 2}">No entries match.</td></tr>`;
+  $("count").textContent = `${rows.length} ${rows.length === 1 ? "entry" : "entries"}`;
+}
+function shortName(n) {
+  return (n || "").replace(/\s*\(.*\)$/, "").replace(/^Official /, "").slice(0, 32);
+}
+
+// ---------- Watchlist ----------
+function renderWatch() {
+  const w = watch();
+  $("watchEmpty").hidden = w.length > 0;
+  $("checkAll").hidden = w.length === 0;
+  $("watchList").innerHTML = "";
+  for (const a of w) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.className = "name" + (a.name === state.artist ? " active" : "");
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = a.name;
+    const meta = document.createElement("span"); meta.className = "meta";
+    if (a.pending) { const s = document.createElement("span"); s.className = "chg"; s.textContent = a.pending; meta.append(s, " · "); }
+    meta.append("checked " + relTime(a.checkedAt || a.seenAt));
+    b.append(nm, meta);
+    b.addEventListener("click", () => loadArtist(a.name, a.name).catch(e => showStatus(e.message, false, true)));
+    const x = document.createElement("button");
+    x.className = "x"; x.type = "button"; x.title = `Stop tracking ${a.name}`; x.setAttribute("aria-label", `Stop tracking ${a.name}`); x.textContent = "×";
+    x.addEventListener("click", () => { saveWatch(watch().filter(z => z.name !== a.name)); renderWatch(); if (state.artist === a.name) render(); });
+    li.append(b, x);
+    $("watchList").append(li);
+  }
+}
+function relTime(t) {
+  if (!t) return "never";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now"; if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24); return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+$("trackBtn").addEventListener("click", () => {
+  const w = watch();
+  const i = w.findIndex(a => a.name === state.artist);
+  if (i >= 0) w.splice(i, 1);
+  else w.push({ name: state.artist, pages: state.pages, snapshot: snapshotOf(state.data), seenAt: Date.now(), checkedAt: Date.now() });
+  if (!saveWatch(w)) { pruneCache(); saveWatch(w); }
+  renderWatch(); render();
+});
+$("seenBtn").addEventListener("click", () => {
+  const w = watch(); const a = w.find(x => x.name === state.artist);
+  if (a) { a.snapshot = snapshotOf(state.data); a.seenAt = Date.now(); a.pending = ""; saveWatch(w); }
+  renderWatch(); render();
+});
+$("refreshBtn").addEventListener("click", () => loadArtist(state.artist, state.typed, { force: true, alts: state.alts }).catch(e => showStatus(e.message, false, true)));
+$("checkAll").addEventListener("click", async () => {
+  const btn = $("checkAll"); btn.disabled = true;
+  const names = watch().map(a => a.name);
+  for (const [i, name] of names.entries()) {
+    btn.textContent = `Checking ${i + 1} of ${names.length}…`;
+    try {
+      const a0 = findWatch(name);
+      const recs = [];
+      for (const p of a0.pages) recs.push(await fetchParsed(p, true));
+      const d = diffAgainst(mergePages(recs), a0.snapshot);
+      const w = watch(); const a = w.find(x => x.name === name);
+      if (a) {
+        a.checkedAt = Date.now();
+        a.pending = [d.fresh.size ? `${d.fresh.size} new` : "", d.up.size ? `${d.up.size} higher` : ""].filter(Boolean).join(", ");
+        saveWatch(w);
+      }
+    } catch (e) { /* keep going */ }
+    renderWatch();
+  }
+  btn.disabled = false; btn.textContent = "Check all for changes";
+  if (state.artist && findWatch(state.artist)) loadArtist(state.artist, state.typed).catch(() => {});
+});
+
+// ---------- Events ----------
+$("searchForm").addEventListener("submit", e => { e.preventDefault(); state.alts = []; lookup($("q").value); });
+let sugTimer;
+$("q").addEventListener("input", () => {
+  clearTimeout(sugTimer);
+  const v = $("q").value.trim();
+  if (v.length < 3) return;
+  sugTimer = setTimeout(async () => {
+    try {
+      const d = await api({ action: "opensearch", search: v, limit: "6", namespace: "0" });
+      const list = Array.isArray(d) ? d[1] : [];
+      $("suggest").innerHTML = list.map(t => `<option value="${esc(t.replace(/ (singles |albums )?discography$/i, ""))}">`).join("");
+    } catch {}
+  }, 450);
+});
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-cat]"); if (!b) return;
+  state.cat = b.dataset.cat; state.sort = { col: null, dir: 1 }; $("sectionSel").value = ""; render();
+});
+$("grid").addEventListener("click", e => {
+  const th = e.target.closest("th[data-sort]"); if (!th) return;
+  const k = th.dataset.sort;
+  state.sort = state.sort.col === k ? { col: k, dir: -state.sort.dir } : { col: k, dir: 1 };
+  renderGrid();
+});
+["majorOnly", "sectionSel", "chartedOnly"].forEach(id => $(id).addEventListener("change", () => { if (id === "majorOnly") renderTiles(); renderGrid(); }));
+$("filter").addEventListener("input", renderGrid);
+
+$("examples").innerHTML = EXAMPLES.map(n => `<button class="chip" type="button" data-ex="${esc(n)}">${esc(n)}</button>`).join("");
+$("examples").addEventListener("click", e => { const b = e.target.closest("[data-ex]"); if (b) { $("q").value = b.dataset.ex; state.alts = []; lookup(b.dataset.ex); } });
+
+renderWatch();
+const last = store.get("pp:last");
+if (last && last.title) { $("q").value = last.typed || last.title; loadArtist(last.title, last.typed).catch(e => showStatus(e.message, false, true)); }
+
+window.__pp = { parseDiscography, mergePages, diffAgainst, snapshotOf };
+})();
+</script>
+</body>
+</html>
