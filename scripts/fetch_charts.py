@@ -144,15 +144,15 @@ def aria(path):
 
 
 # ---------- Oricon weekly ----------
-def oricon(kind, pages=5):
+def oricon(kind, pages=3):
     out, week = [], None
     base = f"https://www.oricon.co.jp/rank/{kind}/w/"
-    first = get(base, pause=6)
+    first = get(base, pause=8)
     links = sorted({a["href"] for a in first.select("a[href]") if re.fullmatch(rf"/rank/{kind}/w/\d{{4}}-\d{{2}}-\d{{2}}/", a["href"])})
     if links:
         week = re.search(r"\d{4}-\d{2}-\d{2}", links[-1]).group()
     for p in range(1, pages + 1):
-        s = first if p == 1 else get(f"{base}{week}/p/{p}/", pause=6)
+        s = first if p == 1 else get(f"{base}{week}/p/{p}/", pause=8)
         for e in s.select("section.box-rank-entry"):
             n = e.select_one("p.num")
             t = e.select_one("h2.title")
@@ -208,6 +208,13 @@ CHARTS = [
 ]
 
 
+def latest_monday_jst():
+    """Oricon dates each weekly chart by the Monday it is published (Japan time)."""
+    from datetime import timedelta
+    now = datetime.now(timezone(timedelta(hours=9)))
+    return (now - timedelta(days=now.weekday())).date().isoformat()
+
+
 def main():
     only = set(sys.argv[1:])
     DATA.mkdir(exist_ok=True)
@@ -221,6 +228,10 @@ def main():
                 charts.append(prev[cid])
             continue
         old = prev.get(cid, {})
+        if cid.startswith("oricon") and old.get("entries") and old.get("week") == latest_monday_jst() and not old.get("error"):
+            charts.append(old)  # Oricon publishes weekly and rate-limits; skip when we already have this week
+            print(f"skip {cid}: already have week {old['week']}")
+            continue
         rec = {"id": cid, "name": name, "country": country, "kind": kind}
         try:
             week, entries = fetch()
