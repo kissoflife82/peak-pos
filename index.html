@@ -112,6 +112,8 @@ main { display: grid; gap: 20px; min-width: 0; }
 .chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
 .chip:hover { border-color: var(--accent); }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chip:disabled { opacity: .45; cursor: default; }
+.sets .chip { font-size: 13px; padding: 5px 11px; }
 .chip[aria-pressed="true"] .count { color: inherit; opacity: .75; }
 
 .status { display: flex; gap: 10px; align-items: center; color: var(--muted); }
@@ -193,7 +195,7 @@ footer.note p { margin: 0 0 6px; }
   <header class="top">
     <div class="brand">
       <h1>Peak <span>Positions</span></h1>
-      <p>Look up an artist and see where every single and album peaked on Billboard, ARIA, the UK Official Charts, Oricon / Billboard Japan, Circle (Korea) and more.</p>
+      <p>Look up an artist and see where every single and album peaked on Billboard's charts, the UK Official Charts, ARIA, Oricon / Billboard Japan, Korea's Circle (formerly Gaon) charts and more.</p>
     </div>
     <form class="search" id="searchForm" autocomplete="off">
       <input id="q" type="search" placeholder="Artist name, e.g. Kylie Minogue" aria-label="Artist name" list="suggest">
@@ -242,7 +244,7 @@ footer.note p { margin: 0 0 6px; }
         <div class="tiles" id="tiles"></div>
 
         <div class="controls">
-          <label><input type="checkbox" id="majorOnly" checked> Major charts only</label>
+          <div class="chips sets" id="sets" role="group" aria-label="Charts to show"></div>
           <label>Section <select id="sectionSel"></select></label>
           <label>Filter <input type="search" id="filter" placeholder="Title"></label>
           <label><input type="checkbox" id="chartedOnly"> Hide entries with no peaks shown</label>
@@ -288,6 +290,32 @@ const MAJOR = [
   { re: /^(WW|GLO|GLOBAL|WORLD)\b/, name: "Global" },
 ];
 const FLAGSHIP = /^(billboard hot 100|billboard 200|uk (singles|albums) chart|official (singles|albums) chart|official charts company|aria( (singles|albums) chart| charts)?|australian recording industry association|oricon( (singles|albums|combined singles|combined albums) chart)?|billboard japan( hot 100)?|japan hot 100|circle( digital| album)? chart|gaon( digital| album)? chart|canadian (hot 100|albums chart)|billboard canadian (hot 100|albums)|billboard global 200)$/i;
+// Wikipedia links the same chart under several names over the years (Gaon → Circle in 2022, etc.).
+function canonicalChartName(n, cat) {
+  let s = (n || "").trim();
+  if (/^(gaon|circle)( music)? chart$/i.test(s) || /^(gaon|circle)$/i.test(s)) s = cat === "albums" ? "Circle Album Chart" : "Circle Digital Chart";
+  s = s.replace(/^Gaon (Digital|Album|Download|Streaming|Social|Singles|Albums|BGM|Mobile|Retail Album|Global K-pop) Chart$/i, (m, k) => `Circle ${k} Chart`)
+       .replace(/^Gaon /i, "Circle ");
+  if (/^Circle (Digital|Album) Chart$/i.test(s)) s = s.replace(/^Circle (\w+) Chart$/i, (m, k) => `Circle ${k[0].toUpperCase() + k.slice(1).toLowerCase()} Chart`);
+  const syn = {
+    "billboard japan hot 100": "Japan Hot 100",
+    "billboard canadian hot 100": "Canadian Hot 100",
+    "billboard canadian albums": "Canadian Albums Chart",
+    "official aotearoa music charts": "Official New Zealand Music Chart",
+    "recorded music nz": "Official New Zealand Music Chart",
+    "billboard korea hot 100": "Billboard Korea Hot 100",
+    "k-pop hot 100": "Billboard K-pop Hot 100",
+    "billboard k-pop hot 100": "Billboard K-pop Hot 100",
+  };
+  return syn[s.toLowerCase()] || s;
+}
+const SETS = [
+  { id: "major", name: "Major" },
+  { id: "billboard", name: "Billboard", test: c => /^US\b/i.test(c.label) || /billboard|hot 100|bubbling under|global 200|global excl|digital song sales|world albums|heatseekers|airplay$|\bsongs$/i.test(c.name) },
+  { id: "korea", name: "South Korea", test: c => /^(KOR|SK|KR)\b/i.test(c.label) || /circle|gaon|korea|k-pop|melon|genie|bugs/i.test(c.name) },
+  { id: "japan", name: "Japan", test: c => /^JPN\b/i.test(c.label) || /oricon|japan/i.test(c.name) },
+  { id: "all", name: "All charts" },
+];
 const majorRank = label => { const u = label.toUpperCase(); const i = MAJOR.findIndex(m => m.re.test(u)); return i; };
 
 const $ = id => document.getElementById(id);
@@ -453,7 +481,7 @@ function parseDiscography(html, pageTitle) {
       const label = cellText(s.cell).split("\n")[0].replace(/\s+/g, " ").trim();
       if (!label) { colInfo.push(null); continue; }
       const a = s.cell.querySelector("a[title]");
-      const name = a ? a.getAttribute("title") : "";
+      const name = a ? canonicalChartName(a.getAttribute("title"), cat) : "";
       const href = a ? a.getAttribute("href") : "";
       const id = label + "|" + name.toLowerCase();
       const key = cat + "|" + id;
@@ -548,6 +576,7 @@ const state = {
   pages: [],
   data: null,            // merged
   cat: "songs",
+  set: store.get("pp:set", "major"),
   sort: { col: null, dir: 1 },
   alts: [],
 };
@@ -633,20 +662,32 @@ function showStatus(msg, busy, error) {
 }
 
 // ---------- Render ----------
-function chartColumns(cat, majorOnly) {
+function chartColumns(cat, setId) {
   const ch = Object.values(state.data.charts).filter(c => c.cat === cat);
-  const used = new Set();
-  state.data.rows.filter(r => r.cat === cat).forEach(r => Object.keys(r.peaks).forEach(l => used.add(l)));
-  let cols = ch.filter(c => used.has(c.id));
+  const used = {};
+  state.data.rows.filter(r => r.cat === cat).forEach(r => Object.entries(r.peaks).forEach(([l, v]) => { used[l] = (used[l] || 0) + (v != null ? 1 : 0.001); }));
+  let cols = ch.filter(c => used[c.id]);
   const isMajor = c => c.major;
-  if (majorOnly) cols = cols.filter(isMajor);
+  const set = SETS.find(x => x.id === setId) || SETS[0];
+  if (set.id === "major") cols = cols.filter(isMajor);
+  else if (set.test) cols = cols.filter(set.test);
   cols.sort((a, b) => {
     const ra = isMajor(a) ? majorRank(a.label) : -1, rb = isMajor(b) ? majorRank(b.label) : -1;
     if (ra >= 0 && rb >= 0) return ra - rb || a.label.localeCompare(b.label);
     if (ra >= 0) return -1; if (rb >= 0) return 1;
-    return 0;
+    return used[b.id] - used[a.id];
   });
   return cols;
+}
+function fullName(c) {
+  const n = c.name || MAJOR[majorRank(c.label)]?.name || "";
+  return /^Circle /.test(n) ? n + " (formerly Gaon)" : n;
+}
+function renderSets() {
+  $("sets").innerHTML = SETS.map(st => {
+    const n = chartColumns(state.cat, st.id).length;
+    return `<button class="chip" type="button" data-set="${st.id}" aria-pressed="${st.id === state.set}"${n ? "" : " disabled"}>${esc(st.name)} <span class="count">${n}</span></button>`;
+  }).join("");
 }
 
 function rankClass(n) { return n == null ? "none" : n === 1 ? "r1" : n <= 10 ? "r10" : n <= 40 ? "r40" : "r100"; }
@@ -683,6 +724,8 @@ function render() {
   $("sectionSel").innerHTML = `<option value="">All</option>` + secs.map(s => `<option>${esc(s)}</option>`).join("");
   if (secs.includes(prev)) $("sectionSel").value = prev;
 
+  if (!chartColumns(state.cat, state.set).length) state.set = state.set === "major" ? "all" : "major";
+  renderSets();
   renderTiles();
   renderGrid();
 }
@@ -709,28 +752,27 @@ function renderAltsInto(el) {
 }
 
 function renderTiles() {
-  const cols = chartColumns(state.cat, true);
+  const cols = chartColumns(state.cat, state.set === "all" ? "major" : state.set);
   const rows = state.data.rows.filter(r => r.cat === state.cat);
   const tiles = cols.map(c => {
     const vals = rows.map(r => [r.peaks[c.id], r]).filter(([v]) => v != null);
-    if (!vals.length) return `<div class="tile"><div class="code">${esc(c.label)}</div><div class="chart">${esc(c.name || MAJOR[majorRank(c.label)]?.name || "")}</div><div class="best"><span class="n">—</span><span class="lbl">No entries</span></div></div>`;
+    if (!vals.length) return `<div class="tile"><div class="code">${esc(c.label)}</div><div class="chart">${esc(fullName(c))}</div><div class="best"><span class="n">—</span><span class="lbl">No entries</span></div></div>`;
     vals.sort((a, b) => a[0] - b[0] || (a[1].year || "").localeCompare(b[1].year || ""));
     const [best, br] = vals[0];
     const n1 = vals.filter(([v]) => v === 1).length, n10 = vals.filter(([v]) => v <= 10).length;
     return `<div class="tile${best === 1 ? " top1" : ""}">
       <div class="code">${esc(c.label)}</div>
-      <div class="chart">${esc(c.name || MAJOR[majorRank(c.label)]?.name || "")}</div>
+      <div class="chart">${esc(fullName(c))}</div>
       <div class="best"><span class="n">${best === 1 ? "#1" : best}</span><span class="lbl" title="${esc(br.title)}">${best === 1 && n1 > 1 ? esc(n1 + " number ones") : "best: " + esc(br.title)}</span></div>
       <div class="stats"><span><b>${vals.length}</b> charted</span><span><b>${n10}</b> top 10</span><span><b>${n1}</b> #1</span></div>
     </div>`;
   });
-  $("tiles").innerHTML = tiles.join("") || `<p class="count">None of the major charts appear on these pages. Untick “Major charts only” to see every chart listed.</p>`;
+  $("tiles").innerHTML = tiles.join("") || `<p class="count">None of these charts appear on this artist's pages. Choose “All charts” to see every chart listed.</p>`;
 }
 
 function renderGrid() {
-  const majorOnly = $("majorOnly").checked;
-  let cols = chartColumns(state.cat, majorOnly);
-  if (!cols.length && majorOnly) cols = chartColumns(state.cat, false);
+  let cols = chartColumns(state.cat, state.set);
+  if (!cols.length) cols = chartColumns(state.cat, "all");
   const sec = $("sectionSel").value;
   const q = norm($("filter").value || "");
   const chartedOnly = $("chartedOnly").checked;
@@ -746,7 +788,7 @@ function renderGrid() {
   const diff = state.diff;
   const ariaSort = k => state.sort.col === k ? (state.sort.dir > 0 ? "ascending" : "descending") : "none";
   $("grid").tHead.innerHTML = `<tr><th class="t" data-sort="title" aria-sort="${ariaSort("title")}" scope="col">Title</th><th data-sort="year" aria-sort="${ariaSort("year")}" scope="col">Year</th>` +
-    cols.map(c => `<th data-sort="${esc(c.id)}" aria-sort="${ariaSort(c.id)}" scope="col" title="${esc(c.name)}">${esc(c.display)}<span class="full">${esc(c.canonical ? shortName(c.name) : "")}</span></th>`).join("") + "</tr>";
+    cols.map(c => `<th data-sort="${esc(c.id)}" aria-sort="${ariaSort(c.id)}" scope="col" title="${esc(fullName(c))}">${esc(c.label)}<span class="full">${esc(shortName(c.name))}</span></th>`).join("") + "</tr>";
   $("grid").tBodies[0].innerHTML = rows.map(r => {
     const isNew = diff && diff.fresh.has(r.key);
     const ups = diff && diff.up.get(r.key);
@@ -859,7 +901,13 @@ $("grid").addEventListener("click", e => {
   state.sort = state.sort.col === k ? { col: k, dir: -state.sort.dir } : { col: k, dir: 1 };
   renderGrid();
 });
-["majorOnly", "sectionSel", "chartedOnly"].forEach(id => $(id).addEventListener("change", () => { if (id === "majorOnly") renderTiles(); renderGrid(); }));
+["sectionSel", "chartedOnly"].forEach(id => $(id).addEventListener("change", renderGrid));
+$("sets").addEventListener("click", e => {
+  const b = e.target.closest("[data-set]"); if (!b || b.disabled) return;
+  state.set = b.dataset.set; store.set("pp:set", state.set);
+  state.sort = { col: null, dir: 1 };
+  renderSets(); renderTiles(); renderGrid();
+});
 $("filter").addEventListener("input", renderGrid);
 
 $("examples").innerHTML = EXAMPLES.map(n => `<button class="chip" type="button" data-ex="${esc(n)}">${esc(n)}</button>`).join("");
