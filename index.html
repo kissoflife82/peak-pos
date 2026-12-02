@@ -212,6 +212,8 @@ nav.views button[aria-selected="true"] { color: var(--ink); border-bottom-color:
 .chart-picker .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chart-picker .grp > span { font: 700 11px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 84px; flex: none; }
 .chart-picker .chip { font-size: 13px; padding: 5px 11px; }
+.chart-picker a.chip.ext { text-decoration: none; color: inherit; background: var(--surface); }
+.chart-picker a.chip.ext::after { content: " ↗"; color: var(--muted); }
 .chart-picker .chip .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--new); margin-left: 6px; vertical-align: 1px; }
 .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px 20px; margin-bottom: 12px; }
 .chart-head h2 { font: 800 clamp(22px, 3vw, 30px)/1.1 var(--font-display); margin: 0; letter-spacing: -0.01em; }
@@ -980,6 +982,11 @@ const CHART_URL = {
   "billboard-global-k-songs": "https://www.billboard.com/charts/billboard-korea-global-k-songs/",
   "melon-global-k": "https://www.melon.com/global-k-chart",
 };
+const LIVE_LINKS = [
+  ["Melon Top 100", "https://www.melon.com/chart/index.htm"],
+  ["Melon HOT 100", "https://www.melon.com/chart/hot100/index.htm"],
+  ["Genie Top 200", "https://www.genie.co.kr/chart/top200"],
+];
 const SHORT = {
   "billboard-hot-100": "Hot 100", "billboard-200": "Billboard 200", "billboard-global-200": "Global 200",
   "billboard-global-excl-us": "Global Excl. US", "billboard-canadian-hot-100": "Canadian Hot 100",
@@ -1130,6 +1137,15 @@ function renderWeek(scrollToRank) {
     }
     picker.append(g);
   }
+  // Korean real-time charts can't be collected (their sites disallow it), so link to them instead.
+  const live = document.createElement("div"); live.className = "grp";
+  const ll = document.createElement("span"); ll.textContent = "Korea live"; live.append(ll);
+  for (const [label, href] of LIVE_LINKS) {
+    const a = document.createElement("a"); a.className = "chip ext"; a.href = href; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = label; a.title = `Open ${label} on its own site (updated hourly)`;
+    live.append(a);
+  }
+  picker.append(live);
 
   const c = CH.charts.find(x => x.id === state.chart) || CH.charts[0];
   $("chartName").textContent = c.name;
