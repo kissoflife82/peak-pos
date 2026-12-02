@@ -237,7 +237,7 @@ footer.note p { margin: 0 0 6px; }
   <header class="top">
     <div class="brand">
       <h1>Peak <span>Positions</span></h1>
-      <p>This week's Billboard, UK, ARIA, Oricon and Billboard Japan charts, with your artists picked out, plus every single and album's all-time peaks.</p>
+      <p>This week's Billboard, UK, ARIA, Oricon, Billboard Japan and Korean charts, with your artists picked out, plus every single and album's all-time peaks.</p>
     </div>
     <form class="search" id="searchForm" autocomplete="off">
       <input id="q" type="search" placeholder="Artist name, e.g. Kylie Minogue" aria-label="Artist name" list="suggest">
@@ -346,7 +346,7 @@ footer.note p { margin: 0 0 6px; }
      </div>
 
       <footer class="note">
-        <p>This week's charts are collected from Billboard, the Official Charts Company, ARIA, Oricon and Billboard Japan twice a day. All-time peaks come from the chart tables on each artist's Wikipedia discography pages.</p>
+        <p>This week's charts are collected from Billboard, the Official Charts Company, ARIA, Oricon, Billboard Japan and Melon twice a day. All-time peaks come from the chart tables on each artist's Wikipedia discography pages.</p>
         <p>Content from Wikipedia is available under CC BY-SA 4.0. Source pages are linked above each result.</p>
       </footer>
     </main>
@@ -615,7 +615,7 @@ function parseDiscography(html, pageTitle) {
 }
 
 // ---------- Merge pages ----------
-const norm = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g, "");
+const norm = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").normalize("NFC").replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g, "");
 function mergePages(recs) {
   const map = new Map();
   const charts = {};
@@ -977,23 +977,42 @@ const CHART_URL = {
   "billboard-japan-hot-100": "https://www.billboard-japan.com/charts/detail?a=hot100",
   "oricon-singles": "https://www.oricon.co.jp/rank/js/w/",
   "oricon-albums": "https://www.oricon.co.jp/rank/ja/w/",
+  "billboard-global-k-songs": "https://www.billboard.com/charts/billboard-korea-global-k-songs/",
+  "melon-global-k": "https://www.melon.com/global-k-chart",
 };
 const SHORT = {
   "billboard-hot-100": "Hot 100", "billboard-200": "Billboard 200", "billboard-global-200": "Global 200",
   "billboard-global-excl-us": "Global Excl. US", "billboard-canadian-hot-100": "Canadian Hot 100",
   "uk-singles": "UK Singles", "uk-albums": "UK Albums", "aria-singles": "ARIA Singles", "aria-albums": "ARIA Albums",
   "billboard-japan-hot-100": "Japan Hot 100", "oricon-singles": "Oricon Singles", "oricon-albums": "Oricon Albums",
+  "billboard-global-k-songs": "Global K-Songs", "melon-global-k": "Melon Global-K",
+};
+// Korean sites often write names in Hangul only. Pairs are matched both ways.
+const ALIASES = {
+  "bts": ["방탄소년단"], "tomorrow x together": ["투모로우바이투게더", "txt"], "txt": ["투모로우바이투게더", "tomorrow x together"],
+  "iu": ["아이유"], "jimin": ["지민"], "jungkook": ["정국"], "jin": ["진"], "suga": ["슈가"], "j hope": ["제이홉"], "rm": ["알엠"],
+  "seventeen": ["세븐틴"], "stray kids": ["스트레이 키즈"], "enhypen": ["엔하이픈"], "illit": ["아일릿"], "ive": ["아이브"],
+  "le sserafim": ["르세라핌"], "twice": ["트와이스"], "newjeans": ["뉴진스"], "aespa": ["에스파"], "blackpink": ["블랙핑크"],
+  "bigbang": ["빅뱅"], "taeyeon": ["태연"], "jennie": ["제니"], "rose": ["로제"], "lisa": ["리사"], "jisoo": ["지수"],
+  "babymonster": ["베이비몬스터"], "riize": ["라이즈"], "zerobaseone": ["제로베이스원"], "nct dream": ["엔시티 드림"], "nct 127": ["엔시티 127"],
+  "exo": ["엑소"], "red velvet": ["레드벨벳"], "itzy": ["있지"], "nmixx": ["엔믹스"], "kiss of life": ["키스오브라이프"], "plave": ["플레이브"],
+  "ateez": ["에이티즈"], "boynextdoor": ["보이넥스트도어"], "g dragon": ["지드래곤"], "cortis": ["코르티스"], "hearts2hearts": ["하츠투하츠"],
+  "rescene": ["리센느"], "bestie": ["베스티"], "mamamoo": ["마마무"], "shinee": ["샤이니"], "super junior": ["슈퍼주니어"], "girls generation": ["소녀시대"],
+  "treasure": ["트레저"], "the boyz": ["더보이즈"], "monsta x": ["몬스타엑스"], "fromis 9": ["프로미스나인"], "qwer": ["큐더블유이알"],
 };
 let CH = null, chLoaded = false;
 state.chart = store.get("pp:chart", "billboard-hot-100");
 
-const normA = s => (s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+const normA = s => (s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
   .replace(/&/g, " and ").replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g, " ").trim();
 const baseName = n => (n || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
 function matcher(name) {
   const n = normA(baseName(name));
   if (!n) return () => false;
-  return artist => (" " + normA(artist) + " ").includes(" " + n + " ");
+  const names = new Set([n, ...(ALIASES[n] || []).map(normA)]);
+  for (const [k, v] of Object.entries(ALIASES)) if (v.some(x => normA(x) === n)) names.add(k);
+  names.delete("");
+  return artist => { const a = " " + normA(artist) + " "; for (const x of names) if (a.includes(" " + x + " ")) return true; return false; };
 }
 function appearances(name) {
   if (!CH) return [];
@@ -1040,11 +1059,11 @@ function hitButton({ c, e, others = [] }) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "hit";
   const mv = movement(e);
-  b.title = `${c.name}, week of ${fmtWeek(c.week)}: #${e.rank}${mv.tip ? " (" + mv.tip.toLowerCase() + ")" : ""}${e.peak ? ", peak " + e.peak : ""}${e.weeks ? ", " + e.weeks + " weeks" : ""}`;
+  b.title = `${c.name}, ${c.kind === "artists" ? "day" : "week"} of ${fmtWeek(c.week)}: #${e.rank}${mv.tip ? " (" + mv.tip.toLowerCase() + ")" : ""}${e.peak ? ", peak " + e.peak : ""}${e.weeks ? ", " + e.weeks + " weeks" : ""}`;
   const pk = document.createElement("span"); pk.className = "pk " + rankClass(e.rank); pk.textContent = e.rank;
   const hc = document.createElement("span"); hc.className = "hc"; hc.textContent = SHORT[c.id] || c.name;
   const m = document.createElement("span"); m.className = "mv " + mv.cls; m.textContent = mv.txt;
-  const ht = document.createElement("span"); ht.className = "ht"; ht.textContent = e.title;
+  const ht = document.createElement("span"); ht.className = "ht"; ht.textContent = e.title || "artist ranking";
   b.append(pk, hc, m, ht);
   if (others.length) {
     const more = document.createElement("span"); more.className = "more"; more.textContent = `+${others.length} more`;
@@ -1116,7 +1135,7 @@ function renderWeek(scrollToRank) {
   $("chartName").textContent = c.name;
   const meta = $("chartMeta");
   meta.innerHTML = "";
-  meta.append(`Week of ${fmtWeek(c.week)} · ${c.entries.length} positions · `);
+  meta.append(`${c.kind === "artists" ? "Day of" : "Week of"} ${fmtWeek(c.week)} · ${c.entries.length} positions · `);
   const a = document.createElement("a"); a.href = CHART_URL[c.id] || "#"; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Official chart"; meta.append(a);
   if (c.error) { const st = document.createElement("span"); st.className = "stale"; st.textContent = " · Couldn't refresh at the last check; showing the most recent week collected."; meta.append(st); }
 
@@ -1136,9 +1155,10 @@ function renderWeek(scrollToRank) {
     const td = (cls, txt) => { const x = document.createElement("td"); if (cls) x.className = cls; x.textContent = txt; return x; };
     const mvTd = td("", ""); const mvS = document.createElement("span"); mvS.className = "mv " + mv.cls; mvS.textContent = mv.txt; mvS.title = mv.tip; mvTd.append(mvS);
     const tt = td("t", "");
-    const ti = document.createElement("span"); ti.className = "title"; ti.textContent = e.title;
+    const ti = document.createElement("span"); ti.className = "title"; ti.textContent = e.title || e.artist;
     const ar = document.createElement("button"); ar.type = "button"; ar.className = "artist"; ar.textContent = e.artist; ar.title = `Look up ${primaryArtist(e.artist)}`;
     ar.addEventListener("click", () => { const n = primaryArtist(e.artist); $("q").value = n; setView("artist"); state.alts = []; lookup(n); });
+    if (!e.title) ar.textContent = "Look up artist";
     tt.append(ti, ar);
     tr.append(td("rk", e.rank), mvTd, tt, td("num", e.lw ?? "–"), td("num", e.peak ?? "–"), td("num", e.weeks ?? "–"));
     tb.append(tr);

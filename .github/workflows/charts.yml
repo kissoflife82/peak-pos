@@ -24,7 +24,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install beautifulsoup4==4.12.3 lxml==5.3.0
+      - run: pip install beautifulsoup4==4.12.3 lxml==5.3.0 playwright==1.49.1
+      # Melon's Global-K chart is built by JavaScript, so it is read with a headless browser
+      - run: python -m playwright install --with-deps chromium
       - run: python scripts/fetch_charts.py
       - name: Commit new chart data
         run: |

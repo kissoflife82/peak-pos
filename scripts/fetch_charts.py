@@ -191,6 +191,50 @@ def billboard_japan():
     return week, out
 
 
+# ---------- Melon Global-K Chart (artists, daily) ----------
+# Melon's robots.txt allows /global-k-chart for all crawlers (its other chart pages are off limits).
+# The page builds its list with JavaScript, so it is loaded in a headless browser.
+def melon_global_k():
+    import os
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        exe = os.environ.get("CHROMIUM_PATH")
+        browser = pw.chromium.launch(**({"executable_path": exe} if exe else {}))
+        try:
+            page = browser.new_page(user_agent=UA, locale="ko-KR")
+            page.goto("https://www.melon.com/global-k-chart", wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_selector('li[data-testid="chart-item"]', timeout=45000)
+            page.wait_for_timeout(1500)
+            html = page.content()
+        finally:
+            browser.close()
+    time.sleep(1.5)
+    s = BeautifulSoup(html, "lxml")
+    m = re.search(r"(20\d\d)\.(\d\d)\.(\d\d)", s.get_text(" "))
+    day = f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else None
+    out = []
+    for it in s.select('li[data-testid="chart-item"]'):
+        btn = it.find("button", attrs={"aria-label": re.compile("위,")})
+        if not btn:
+            continue
+        parts = [x.strip() for x in btn["aria-label"].split(",")]
+        rank = num(parts[0])
+        artist = re.sub(r"\s*상세보기$", "", ", ".join(parts[2:])).strip()
+        move, lw, new = parts[1] if len(parts) > 1 else "", None, False
+        n = num(move)
+        if "신규" in move:
+            new = True
+        elif "상승" in move and n:
+            lw = rank + n
+        elif "하락" in move and n:
+            lw = rank - n
+        elif "변동 없음" in move:
+            lw = rank
+        if rank and artist:
+            out.append({"rank": rank, "title": "", "artist": artist, "lw": lw, "peak": None, "weeks": None, "new": new})
+    return day, out
+
+
 CHARTS = [
     # id, name, country, kind, fetcher
     ("billboard-hot-100", "Billboard Hot 100", "US", "songs", lambda: billboard("hot-100")),
@@ -205,6 +249,8 @@ CHARTS = [
     ("oricon-singles", "Oricon Weekly Singles", "Japan", "songs", lambda: oricon("js")),
     ("oricon-albums", "Oricon Weekly Albums", "Japan", "albums", lambda: oricon("ja")),
     ("billboard-canadian-hot-100", "Billboard Canadian Hot 100", "Canada", "songs", lambda: billboard("canadian-hot-100")),
+    ("billboard-global-k-songs", "Billboard Global K-Songs", "South Korea", "songs", lambda: billboard("billboard-korea-global-k-songs")),
+    ("melon-global-k", "Melon Global-K Chart (artists, daily)", "South Korea", "artists", melon_global_k),
 ]
 
 
@@ -235,7 +281,7 @@ def main():
         rec = {"id": cid, "name": name, "country": country, "kind": kind}
         try:
             week, entries = fetch()
-            entries = [e for e in entries if e.get("rank") and e.get("title")]
+            entries = [e for e in entries if e.get("rank") and (e.get("title") or e.get("artist"))]
             if len(entries) < 10:
                 raise ValueError(f"only {len(entries)} entries parsed; the page layout may have changed")
             entries.sort(key=lambda e: e["rank"])
